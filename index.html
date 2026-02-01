@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工場入退場QR管理システム (Ver.2.0)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <!-- Google Fonts: Roboto & Noto Sans JP -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Roboto', 'Noto Sans JP', sans-serif;
+            background-color: #ECEFF1; /* Blue Grey 50 */
+        }
+        
+        /* Material Cards */
+        .material-card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px -1px rgba(0,0,0,0.1), 0 4px 6px -1px rgba(0,0,0,0.05);
+            transition: all 0.3s ease;
+        }
+        
+        /* Custom Buttons */
+        .btn-primary {
+            background-color: #1565C0; /* Blue 800 */
+            color: white;
+        }
+        .btn-primary:hover { background-color: #0D47A1; }
+        
+        .btn-secondary {
+            background-color: #546E7A; /* Blue Grey 600 */
+            color: white;
+        }
+        .btn-secondary:hover { background-color: #455A64; }
+
+        .btn-success {
+            background-color: #2E7D32; /* Green 800 */
+            color: white;
+        }
+        .btn-success:hover { background-color: #1B5E20; }
+
+        /* Status Badges */
+        .badge {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: bold;
+        }
+        .badge-regular { background-color: #E3F2FD; color: #1565C0; border: 1px solid #90CAF9; } /* 定期 */
+        .badge-temp { background-color: #FFF3E0; color: #E65100; border: 1px solid #FFCC80; } /* 臨時 */
+        
+        .status-in { background-color: #E8F5E9; color: #2E7D32; }
+        .status-out { background-color: #FFEBEE; color: #C62828; }
+        
+        /* Tab Navigation */
+        .tab-btn.active {
+            border-bottom: 3px solid #1565C0;
+            color: #1565C0;
+            font-weight: bold;
+        }
+        
+        /* Animations */
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .alert-error { animation: shake 0.5s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body class="text-gray-700 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-blue-900 text-white shadow-lg z-20">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <span class="material-icons text-3xl">factory</span>
+                <div>
+                    <h1 class="text-lg font-bold leading-tight">工場入退場管理システム</h1>
+                    <p class="text-xs text-blue-200">Ver.2.0 - Integrated Gate Control</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-xs text-blue-200">Current Time</div>
+                <div id="clock" class="font-mono text-lg font-bold">00:00:00</div>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-white shadow-md z-10 hidden md:flex flex-col border-r">
+            <div class="p-4 bg-gray-50 border-b">
+                <p class="text-xs font-bold text-gray-500 uppercase">Main Menu</p>
+            </div>
+            <nav class="flex-1 py-2 overflow-y-auto">
+                <button onclick="switchView('dashboard')" class="nav-item w-full text-left px-6 py-4 hover:bg-blue-50 flex items-center gap-3 text-blue-800 border-r-4 border-blue-800 bg-blue-50 transition-colors">
+                    <span class="material-icons">dashboard</span>
+                    <div>
+                        <span class="block font-medium">統合モニタリング</span>
+                        <span class="text-xs text-gray-500">在場管理・履歴</span>
+                    </div>
+                </button>
+                <button onclick="switchView('register')" class="nav-item w-full text-left px-6 py-4 hover:bg-blue-50 flex items-center gap-3 text-gray-600 border-r-4 border-transparent transition-colors">
+                    <span class="material-icons">badge</span>
+                    <div>
+                        <span class="block font-medium">ユーザー管理</span>
+                        <span class="text-xs text-gray-500">定期/臨時・CSV登録</span>
+                    </div>
+                </button>
+                <button onclick="switchView('scanner')" class="nav-item w-full text-left px-6 py-4 hover:bg-blue-50 flex items-center gap-3 text-gray-600 border-r-4 border-transparent transition-colors">
+                    <span class="material-icons">qr_code_scanner</span>
+                    <div>
+                        <span class="block font-medium">入退場スキャン</span>
+                        <span class="text-xs text-gray-500">現場守衛端末モード</span>
+                    </div>
+                </button>
+            </nav>
+            <div class="p-4 border-t text-center">
+                <button onclick="exportCSV()" class="text-sm text-blue-700 hover:underline flex items-center justify-center gap-1">
+                    <span class="material-icons text-sm">download</span> 全データ出力
+                </button>
+            </div>
+        </aside>
+
+        <!-- Mobile Tabs -->
+        <div class="md:hidden fixed bottom-0 w-full bg-white border-t flex justify-around py-2 z-50 shadow-[0_-2px_10px_rgba(0,0,0,0.1)]">
+            <button onclick="switchView('dashboard')" class="flex flex-col items-center text-xs text-blue-800 p-2">
+                <span class="material-icons">dashboard</span> モニタ
+            </button>
+            <button onclick="switchView('scanner')" class="flex flex-col items-center text-xs text-gray-500 p-2">
+                <span class="material-icons">qr_code_scanner</span> スキャン
+            </button>
+            <button onclick="switchView('register')" class="flex flex-col items-center text-xs text-gray-500 p-2">
+                <span class="material-icons">badge</span> 管理
+            </button>
+        </div>
+
+        <!-- Main Content -->
+        <main class="flex-1 overflow-y-auto p-4 md:p-8 relative">
+            
+            <!-- VIEW: DASHBOARD -->
+            <section id="view-dashboard" class="view-section fade-in max-w-6xl mx-auto">
+                <div class="flex flex-wrap justify-between items-end mb-6 gap-4">
+                    <h2 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                        <span class="material-icons text-blue-800">visibility</span>
+                        リアルタイム在場状況
+                    </h2>
+                    <div class="flex gap-4">
+                        <div class="bg-white px-4 py-2 rounded shadow border-l-4 border-blue-600">
+                            <span class="text-xs text-gray-500 block">定期入場者 (従業員他)</span>
+                            <span class="text-xl font-bold text-gray-800" id="count-regular">0</span> <span class="text-sm">名</span>
+                        </div>
+                        <div class="bg-white px-4 py-2 rounded shadow border-l-4 border-orange-500">
+                            <span class="text-xs text-gray-500 block">臨時入場者 (ゲスト)</span>
+                            <span class="text-xl font-bold text-gray-800" id="count-temp">0</span> <span class="text-sm">名</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Users List -->
+                <div class="material-card mb-8 overflow-hidden">
+                    <div class="bg-blue-50 px-6 py-3 border-b border-blue-100 flex justify-between items-center">
+                        <h3 class="font-bold text-blue-900 text-sm">現在構内にいる入場者一覧 (点呼用)</h3>
+                        <div class="flex gap-2">
+                             <button onclick="renderDashboard()" class="p-1 hover:bg-blue-100 rounded text-blue-600"><span class="material-icons">refresh</span></button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm whitespace-nowrap">
+                            <thead class="bg-gray-50 text-gray-500 border-b">
+                                <tr>
+                                    <th class="px-6 py-3">区分</th>
+                                    <th class="px-6 py-3">氏名</th>
+                                    <th class="px-6 py-3">会社・部署</th>
+                                    <th class="px-6 py-3">入場門</th>
+                                    <th class="px-6 py-3">入場時刻</th>
+                                    <th class="px-6 py-3">滞在時間</th>
+                                </tr>
+                            </thead>
+                            <tbody id="onsite-table-body" class="divide-y divide-gray-100 bg-white">
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                        <div id="no-onsite-msg" class="p-8 text-center text-gray-400 hidden">
+                            現在、構内に入場者はいません。
+                        </div>
+                    </div>
+                </div>
+
+                <!-- History Log -->
+                <div class="material-card p-6">
+                    <h3 class="font-bold text-gray-700 mb-4 flex items-center gap-2">
+                        <span class="material-icons text-gray-400">history</span> 入退場履歴ログ
+                    </h3>
+                    <div class="overflow-x-auto max-h-80">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-gray-100 text-gray-600 sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-4 py-2">日時</th>
+                                    <th class="px-4 py-2">場所</th>
+                                    <th class="px-4 py-2">動作</th>
+                                    <th class="px-4 py-2">区分</th>
+                                    <th class="px-4 py-2">氏名 / 会社</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-log-body" class="divide-y text-gray-600">
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: REGISTER / MANAGEMENT -->
+            <section id="view-register" class="view-section hidden fade-in max-w-4xl mx-auto">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                    <span class="material-icons text-blue-800">manage_accounts</span> ユーザー管理 & QR発行
+                </h2>
+
+                <!-- Tabs -->
+                <div class="flex border-b mb-6">
+                    <button class="px-6 py-3 text-sm font-medium text-blue-800 border-b-2 border-blue-800" onclick="showRegTab('single')">個別登録・編集</button>
+                    <button class="px-6 py-3 text-sm font-medium text-gray-500 hover:text-blue-800" onclick="showRegTab('csv')">CSV一括登録</button>
+                </div>
+
+                <!-- Single Registration Form -->
+                <div id="reg-tab-single">
+                    <div class="material-card p-6">
+                        <form id="single-reg-form" onsubmit="handleSingleRegister(event)">
+                            
+                            <!-- Type Selection -->
+                            <div class="mb-6">
+                                <label class="block text-sm font-bold text-gray-700 mb-2">ユーザー区分</label>
+                                <div class="flex gap-4">
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="userType" value="regular" checked onchange="toggleFormFields()" class="peer sr-only">
+                                        <div class="px-4 py-2 rounded border border-blue-200 peer-checked:bg-blue-100 peer-checked:border-blue-500 peer-checked:text-blue-800 transition text-sm flex items-center gap-2">
+                                            <span class="material-icons text-base">badge</span>
+                                            定期入場者 (従業員・常駐)
+                                            <span class="text-xs bg-blue-200 px-1 rounded ml-1">2年有効</span>
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="userType" value="temporary" onchange="toggleFormFields()" class="peer sr-only">
+                                        <div class="px-4 py-2 rounded border border-orange-200 peer-checked:bg-orange-100 peer-checked:border-orange-500 peer-checked:text-orange-800 transition text-sm flex items-center gap-2">
+                                            <span class="material-icons text-base">directions_walk</span>
+                                            臨時入場者 (ゲスト)
+                                            <span class="text-xs bg-orange-200 px-1 rounded ml-1">当日のみ</span>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">会社名 <span class="text-red-500">*</span></label>
+                                    <input type="text" name="company" required class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-200 outline-none" placeholder="例: ○○建設">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">氏名 <span class="text-red-500">*</span></label>
+                                    <input type="text" name="name" required class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-200 outline-none" placeholder="氏名">
+                                </div>
+                                
+                                <!-- Regular Only Fields -->
+                                <div class="field-regular">
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">部署・役職</label>
+                                    <input type="text" name="dept" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-200 outline-none">
+                                </div>
+                                <div class="field-regular">
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">電話番号 (緊急連絡先)</label>
+                                    <input type="tel" name="phone" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-200 outline-none">
+                                </div>
+
+                                <!-- Temporary Only Fields -->
+                                <div class="field-temp hidden">
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">訪問先部署・担当者</label>
+                                    <input type="text" name="visitDest" class="w-full p-2 border rounded focus:ring-2 focus:ring-orange-200 outline-none">
+                                </div>
+                                <div class="field-temp hidden">
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">入構日 (有効期限)</label>
+                                    <input type="date" name="visitDate" class="w-full p-2 border rounded focus:ring-2 focus:ring-orange-200 outline-none">
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-3 rounded shadow transition flex justify-center items-center gap-2">
+                                <span class="material-icons">save</span> 登録 & QR発行
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- QR Result Area -->
+                    <div id="qr-result-area" class="mt-6 hidden animate-fade-in">
+                        <div class="material-card p-6 border-l-4 border-green-500 flex flex-col md:flex-row items-center gap-6">
+                            <div class="bg-white p-2 border shadow-inner">
+                                <img id="generated-qr-img" src="" class="w-32 h-32 object-contain">
+                            </div>
+                            <div class="flex-1">
+                                <h4 class="font-bold text-lg text-green-700 mb-1">登録完了</h4>
+                                <p class="text-sm text-gray-600 mb-4">以下のIDが発行されました。</p>
+                                <div class="bg-gray-100 p-3 rounded font-mono text-sm mb-2">ID: <span id="new-id-display"></span></div>
+                                <div class="flex gap-2">
+                                    <button class="px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded text-xs font-bold text-gray-700">印刷用プレビュー</button>
+                                    <button class="px-3 py-1 bg-blue-100 hover:bg-blue-200 rounded text-xs font-bold text-blue-700">メール送信(Sim)</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CSV Import Form -->
+                <div id="reg-tab-csv" class="hidden">
+                    <div class="material-card p-6 border-2 border-dashed border-gray-300 bg-gray-50 text-center">
+                        <span class="material-icons text-5xl text-gray-300 mb-2">cloud_upload</span>
+                        <h3 class="font-bold text-gray-700 mb-2">CSVファイルの一括取込</h3>
+                        <p class="text-xs text-gray-500 mb-6">フォーマット: [区分, 会社名, 氏名, 部署, 入構日(yyyy-mm-dd)]</p>
+                        
+                        <div class="flex justify-center gap-4">
+                            <button onclick="simulateCSVImport()" class="btn-primary px-6 py-2 rounded shadow text-sm">
+                                デモデータをインポート実行
+                            </button>
+                        </div>
+                        <div id="csv-log" class="mt-4 text-left text-xs text-gray-600 font-mono h-32 overflow-y-auto bg-white border p-2 hidden"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: SCANNER (GUARD) -->
+            <section id="view-scanner" class="view-section hidden fade-in max-w-xl mx-auto">
+                
+                <!-- Location Setting Header -->
+                <div class="bg-gray-800 text-white p-4 rounded-t-lg shadow flex justify-between items-center">
+                    <div>
+                        <h2 class="font-bold text-lg flex items-center gap-2">
+                            <span class="material-icons">security</span> 守衛用スキャン端末
+                        </h2>
+                    </div>
+                    <div>
+                        <select id="gate-selector" onchange="updateGateLocation()" class="bg-gray-700 border border-gray-600 text-white text-sm rounded px-2 py-1 outline-none focus:ring-1 focus:ring-blue-400">
+                            <option value="正門">📍 正門 (Main Gate)</option>
+                            <option value="岸壁門">📍 岸壁門 (Wharf Gate)</option>
+                            <option value="裏門">📍 裏門 (Back Gate)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="material-card rounded-t-none p-6 mb-6">
+                    <!-- Scanner Input -->
+                    <div class="mb-6">
+                        <div class="relative">
+                            <input type="text" id="scan-input" autocomplete="off" 
+                                class="w-full pl-12 pr-4 py-4 border-2 border-blue-200 rounded-lg text-xl font-mono focus:border-blue-600 focus:ring-4 focus:ring-blue-100 outline-none transition" 
+                                placeholder="QRコードを読み取り..." autofocus>
+                            <span class="material-icons absolute left-4 top-4 text-gray-400 text-2xl">qr_code_2</span>
+                        </div>
+                        <p class="text-xs text-right text-gray-400 mt-1">エンターキーで確定</p>
+                    </div>
+
+                    <!-- Scan Result Display -->
+                    <div id="scan-feedback" class="hidden">
+                        <!-- Injected by JS -->
+                    </div>
+                </div>
+
+                <!-- Manual / Exception Entry -->
+                <div class="text-center">
+                    <button onclick="toggleWalkInForm()" class="text-sm text-gray-500 underline hover:text-blue-700">
+                        QR未所持者の手動・例外登録はこちら
+                    </button>
+                </div>
+
+                <!-- Quick Test Buttons (For Demo) -->
+                <div class="mt-8 pt-4 border-t">
+                    <p class="text-xs font-bold text-gray-400 mb-2">デモ用クイックスキャン (クリックでテスト)</p>
+                    <div id="demo-scan-buttons" class="flex flex-wrap gap-2"></div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script>
+        // --- CONSTANTS & CONFIG ---
+        const DB_KEY = 'vms_v2_data';
+        const LOC_KEY = 'vms_v2_location';
+        
+        // --- STATE ---
+        let visitors = [];
+        let currentGate = '正門';
+        let scanHistory = [];
+
+        // --- AUDIO ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function beep(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            
+            if (type === 'success') { // High pitch double beep
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1000, now);
+                osc.frequency.setValueAtTime(1500, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'error') { // Low pitch buzz
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.4);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'out') { // Descending chime
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(400, now + 0.3);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+        }
+
+        // --- INITIALIZATION ---
+        window.onload = () => {
+            loadData();
+            loadSettings();
+            updateClock();
+            setInterval(updateClock, 1000);
+            renderDashboard();
+            setupScanner();
+            
+            // Set default date for temp form
+            const today = new Date().toISOString().split('T')[0];
+            document.querySelector('input[name="visitDate"]').value = today;
+        };
+
+        function updateClock() {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString('ja-JP');
+        }
+
+        function loadSettings() {
+            const savedGate = localStorage.getItem(LOC_KEY);
+            if(savedGate) {
+                currentGate = savedGate;
+                document.getElementById('gate-selector').value = savedGate;
+            }
+        }
+
+        function updateGateLocation() {
+            currentGate = document.getElementById('gate-selector').value;
+            localStorage.setItem(LOC_KEY, currentGate);
+        }
+
+        function loadData() {
+            const json = localStorage.getItem(DB_KEY);
+            if (json) {
+                const data = JSON.parse(json);
+                visitors = data.visitors || [];
+                scanHistory = data.history || [];
+            } else {
+                // Initial Demo Data
+                initDemoData();
+            }
+        }
+
+        function initDemoData() {
+            const today = new Date();
+            const yearLater = new Date();
+            yearLater.setFullYear(today.getFullYear() + 2);
+
+            visitors = [
+                { id: 'REG001', type: 'regular', company: 'テック工業', name: '山田 太郎', dept: '工事部', expiry: yearLater.toISOString().split('T')[0], status: 'out' },
+                { id: 'REG002', type: 'regular', company: '安全警備保障', name: '鈴木 一郎', dept: '常駐警備', expiry: yearLater.toISOString().split('T')[0], status: 'in', lastEntry: new Date().getTime() - 7200000, gate: '正門' },
+                { id: 'TMP001', type: 'temporary', company: '営業商事', name: '佐藤 花子', visitDest: '購買部', expiry: today.toISOString().split('T')[0], status: 'in', lastEntry: new Date().getTime() - 1800000, gate: '正門' }
+            ];
+            
+            // Generate some dummy history
+            scanHistory = [
+                { time: new Date().getTime() - 7200000, type: 'entry', gate: '正門', id: 'REG002', name: '鈴木 一郎' },
+                { time: new Date().getTime() - 1800000, type: 'entry', gate: '正門', id: 'TMP001', name: '佐藤 花子' }
+            ];
+            
+            saveData();
+        }
+
+        function saveData() {
+            localStorage.setItem(DB_KEY, JSON.stringify({ visitors, history: scanHistory }));
+            renderDashboard();
+            updateDemoButtons();
+        }
+
+        // --- NAVIGATION ---
+        function switchView(viewId) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${viewId}`).classList.remove('hidden');
+            
+            // Nav styles
+            document.querySelectorAll('.nav-item').forEach(el => {
+                el.classList.remove('text-blue-800', 'bg-blue-50', 'border-blue-800');
+                el.classList.add('text-gray-600', 'border-transparent');
+                if(el.getAttribute('onclick').includes(viewId)) {
+                    el.classList.add('text-blue-800', 'bg-blue-50', 'border-blue-800');
+                    el.classList.remove('text-gray-600', 'border-transparent');
+                }
+            });
+
+            if(viewId === 'scanner') {
+                document.getElementById('scan-input').focus();
+            }
+        }
+
+        // --- DASHBOARD LOGIC ---
+        function renderDashboard() {
+            const tbody = document.getElementById('onsite-table-body');
+            tbody.innerHTML = '';
+            
+            let regCount = 0;
+            let tempCount = 0;
+
+            const onsiteVisitors = visitors.filter(v => v.status === 'in');
+            
+            if (onsiteVisitors.length === 0) {
+                document.getElementById('no-onsite-msg').classList.remove('hidden');
+            } else {
+                document.getElementById('no-onsite-msg').classList.add('hidden');
+                
+                onsiteVisitors.forEach(v => {
+                    if (v.type === 'regular') regCount++; else tempCount++;
+                    
+                    const entryTime = new Date(v.lastEntry);
+                    const now = new Date();
+                    const diffMs = now - entryTime;
+                    const hours = Math.floor(diffMs / 3600000);
+                    const mins = Math.floor((diffMs % 3600000) / 60000);
+                    const duration = `${hours}h ${mins}m`;
+
+                    const badgeClass = v.type === 'regular' ? 'badge-regular' : 'badge-temp';
+                    const typeLabel = v.type === 'regular' ? '定期' : '臨時';
+                    const deptInfo = v.type === 'regular' ? v.dept || '-' : `(訪)${v.visitDest || '-'}`;
+
+                    const row = `
+                        <tr class="hover:bg-blue-50 transition">
+                            <td class="px-6 py-4"><span class="badge ${badgeClass}">${typeLabel}</span></td>
+                            <td class="px-6 py-4 font-bold text-gray-700">${v.name}</td>
+                            <td class="px-6 py-4 text-gray-600 text-xs">
+                                <div>${v.company}</div>
+                                <div class="text-gray-400">${deptInfo}</div>
+                            </td>
+                            <td class="px-6 py-4 text-gray-600 font-medium">${v.gate || '-'}</td>
+                            <td class="px-6 py-4 font-mono text-gray-500">${entryTime.toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'})}</td>
+                            <td class="px-6 py-4"><span class="bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs font-bold">${duration}</span></td>
+                        </tr>
+                    `;
+                    tbody.innerHTML += row;
+                });
+            }
+
+            document.getElementById('count-regular').innerText = regCount;
+            document.getElementById('count-temp').innerText = tempCount;
+
+            // Render History Log (Last 20)
+            const logBody = document.getElementById('history-log-body');
+            logBody.innerHTML = '';
+            [...scanHistory].reverse().slice(0, 20).forEach(log => {
+                const timeStr = new Date(log.time).toLocaleString('ja-JP');
+                const actionColor = log.type === 'entry' ? 'text-green-600' : 'text-red-500';
+                const actionIcon = log.type === 'entry' ? 'login' : 'logout';
+                const actionText = log.type === 'entry' ? '入場' : '退場';
+                
+                const logRow = `
+                    <tr class="hover:bg-gray-50 transition border-b border-gray-100">
+                        <td class="px-4 py-2 font-mono text-xs">${timeStr}</td>
+                        <td class="px-4 py-2 text-xs">${log.gate}</td>
+                        <td class="px-4 py-2 font-bold ${actionColor} flex items-center gap-1">
+                            <span class="material-icons text-sm">${actionIcon}</span> ${actionText}
+                        </td>
+                        <td class="px-4 py-2 text-xs text-gray-500">${log.id}</td>
+                        <td class="px-4 py-2 text-sm">${log.name}</td>
+                    </tr>
+                `;
+                logBody.innerHTML += logRow;
+            });
+        }
+
+        // --- REGISTRATION LOGIC ---
+        function showRegTab(tab) {
+            document.getElementById('reg-tab-single').classList.toggle('hidden', tab !== 'single');
+            document.getElementById('reg-tab-csv').classList.toggle('hidden', tab !== 'csv');
+            
+            // Tab button styles
+            const btns = document.querySelectorAll('#view-register button[onclick^="showRegTab"]');
+            btns.forEach(b => {
+                if(b.getAttribute('onclick').includes(tab)) {
+                    b.classList.add('border-b-2', 'border-blue-800', 'text-blue-800');
+                    b.classList.remove('text-gray-500');
+                } else {
+                    b.classList.remove('border-b-2', 'border-blue-800', 'text-blue-800');
+                    b.classList.add('text-gray-500');
+                }
+            });
+        }
+
+        function toggleFormFields() {
+            const type = document.querySelector('input[name="userType"]:checked').value;
+            const regFields = document.querySelectorAll('.field-regular');
+            const tempFields = document.querySelectorAll('.field-temp');
+            
+            if (type === 'regular') {
+                regFields.forEach(el => el.classList.remove('hidden'));
+                tempFields.forEach(el => el.classList.add('hidden'));
+            } else {
+                regFields.forEach(el => el.classList.add('hidden'));
+                tempFields.forEach(el => el.classList.remove('hidden'));
+            }
+        }
+
+        function handleSingleRegister(e) {
+            e.preventDefault();
+            const form = e.target;
+            const type = form.userType.value;
+            
+            // ID Generation Logic
+            const prefix = type === 'regular' ? 'REG' : 'TMP';
+            const randomNum = Math.floor(1000 + Math.random() * 9000);
+            const newId = `${prefix}${randomNum}`;
+
+            // Expiry Logic
+            let expiryDate = '';
+            if (type === 'regular') {
+                const d = new Date();
+                d.setFullYear(d.getFullYear() + 2);
+                expiryDate = d.toISOString().split('T')[0];
+            } else {
+                expiryDate = form.visitDate.value;
+            }
+
+            const newVisitor = {
+                id: newId,
+                type: type,
+                company: form.company.value,
+                name: form.name.value,
+                dept: type === 'regular' ? form.dept.value : null,
+                phone: type === 'regular' ? form.phone.value : null,
+                visitDest: type === 'temporary' ? form.visitDest.value : null,
+                expiry: expiryDate,
+                status: 'out',
+                lastEntry: null,
+                gate: null
+            };
+
+            visitors.push(newVisitor);
+            saveData();
+
+            // Show Result
+            document.getElementById('new-id-display').innerText = newId;
+            document.getElementById('generated-qr-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${newId}`;
+            document.getElementById('qr-result-area').classList.remove('hidden');
+            
+            form.reset();
+            // Restore default date
+            document.querySelector('input[name="visitDate"]').value = new Date().toISOString().split('T')[0];
+        }
+
+        function simulateCSVImport() {
+            // Simulated CSV data
+            const csvData = `regular,港湾建設株式会社,佐藤 健一,工事部,2028-03-01\nregular,港湾建設株式会社,鈴木 次郎,工事部,2028-03-01\ntemporary,来客商事,田中 花子,営業部(訪問),2026-02-01`;
+            
+            const lines = csvData.split('\n');
+            const logEl = document.getElementById('csv-log');
+            logEl.classList.remove('hidden');
+            logEl.innerText = "Processing CSV...\n";
+            
+            let count = 0;
+            lines.forEach(line => {
+                const [type, comp, name, dept, expiry] = line.split(',');
+                const prefix = type === 'regular' ? 'REG' : 'TMP';
+                const id = `${prefix}${Math.floor(10000 + Math.random() * 90000)}`;
+                
+                visitors.push({
+                    id: id,
+                    type: type,
+                    company: comp,
+                    name: name,
+                    dept: type === 'regular' ? dept : null,
+                    visitDest: type === 'temporary' ? dept : null,
+                    expiry: expiry,
+                    status: 'out'
+                });
+                
+                logEl.innerText += `Added: [${type}] ${name} (${id})\n`;
+                count++;
+            });
+            
+            saveData();
+            logEl.innerText += `\n完了: ${count}件のデータをインポートしました。`;
+            alert(`${count}件のデータをインポートしました。`);
+        }
+
+        // --- SCANNER LOGIC ---
+        function setupScanner() {
+            const input = document.getElementById('scan-input');
+            input.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    processScan(input.value.trim());
+                    input.value = '';
+                }
+            });
+        }
+
+        function processScan(scannedId) {
+            const feedback = document.getElementById('scan-feedback');
+            feedback.classList.remove('hidden');
+            
+            if (!scannedId) return;
+
+            // 1. Find User
+            const user = visitors.find(v => v.id === scannedId);
+            
+            if (!user) {
+                beep('error');
+                showScanResult(false, '未登録ID', `ID: ${scannedId} はシステムに登録されていません。`, 'error');
+                return;
+            }
+
+            // 2. Expiry Check
+            const today = new Date().toISOString().split('T')[0];
+            if (user.expiry < today) {
+                beep('error');
+                showScanResult(false, '有効期限切れ', `${user.name}様の有効期限は ${user.expiry} で切れています。`, 'warning');
+                return;
+            }
+
+            // 3. Location & Status Logic
+            // If status is 'out', then Enter. If 'in', then Exit.
+            const isEntry = user.status !== 'in';
+            const action = isEntry ? 'entry' : 'exit';
+            const nowTime = new Date().getTime();
+
+            // Update User State
+            user.status = isEntry ? 'in' : 'out';
+            if (isEntry) {
+                user.lastEntry = nowTime;
+                user.gate = currentGate;
+            } else {
+                // Keep lastEntry for record, gate is last gate entered
+            }
+
+            // Add History
+            scanHistory.push({
+                time: nowTime,
+                type: action,
+                gate: currentGate,
+                id: user.id,
+                name: user.name
+            });
+
+            saveData();
+
+            // 4. Feedback
+            const sound = isEntry ? 'success' : 'out';
+            beep(sound);
+            
+            const title = isEntry ? `入場許可: ${user.name} 様` : `退場確認: ${user.name} 様`;
+            const sub = isEntry ? `${currentGate} 通過 | 区分: ${user.type === 'regular' ? '定期' : '臨時'}` 
+                                : `滞在時間: ${getDuration(user.lastEntry, nowTime)}`;
+            const color = isEntry ? 'success' : 'info'; // Use custom logic for styling
+
+            showScanResult(true, title, sub, color);
+        }
+
+        function showScanResult(success, title, message, type) {
+            const el = document.getElementById('scan-feedback');
+            
+            let bgClass = '';
+            let icon = '';
+            
+            if (type === 'success') { // Entry
+                bgClass = 'bg-green-100 border-green-500 text-green-800';
+                icon = 'check_circle';
+            } else if (type === 'info') { // Exit
+                bgClass = 'bg-blue-100 border-blue-500 text-blue-800';
+                icon = 'logout';
+            } else if (type === 'warning') { // Expired
+                bgClass = 'bg-yellow-100 border-yellow-500 text-yellow-800 alert-error';
+                icon = 'warning';
+            } else { // Error
+                bgClass = 'bg-red-100 border-red-500 text-red-800 alert-error';
+                icon = 'error';
+            }
+
+            el.innerHTML = `
+                <div class="${bgClass} border-l-4 p-6 rounded shadow-md flex items-center gap-4 transition-all transform scale-100">
+                    <span class="material-icons text-4xl">${icon}</span>
+                    <div>
+                        <h3 class="font-bold text-xl">${title}</h3>
+                        <p class="text-sm opacity-80">${message}</p>
+                    </div>
+                </div>
+            `;
+
+            // Reset after 3 seconds only if success/info
+            /*
+            if(success) {
+                setTimeout(() => {
+                    el.classList.add('hidden');
+                }, 4000);
+            }
+            */
+        }
+
+        function getDuration(start, end) {
+            if(!start) return '-';
+            const diff = end - start;
+            const h = Math.floor(diff / 3600000);
+            const m = Math.floor((diff % 3600000) / 60000);
+            return `${h}時間${m}分`;
+        }
+
+        function updateDemoButtons() {
+            const container = document.getElementById('demo-scan-buttons');
+            container.innerHTML = '';
+            // Show first 4 users
+            visitors.slice(0, 4).forEach(v => {
+                const isOut = v.status === 'out';
+                const action = isOut ? '入' : '出';
+                const color = isOut ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800';
+                
+                const btn = document.createElement('button');
+                btn.className = `px-3 py-2 rounded border text-xs font-bold ${color} hover:brightness-95`;
+                btn.innerText = `[${action}] ${v.name}`;
+                btn.onclick = () => processScan(v.id);
+                container.appendChild(btn);
+            });
+        }
+    </script>
+</body>
+</html>
